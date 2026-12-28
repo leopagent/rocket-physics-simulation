@@ -1,0 +1,261 @@
+from vpython import *
+
+real_ground = box(pos=vector(0, 0, 0), size=vector(20000, 0.5, 20000), color=color.green)
+proxy_ground = box(pos=vector(0, 29000, 0), size=vector(1000, 1, 1000), color=color.green)
+scene.background = color.cyan
+#rocket
+body = cylinder(pos=vector(0, 0, 0), axis=vector(0, 4, 0), radius=0.5, color=color.white)
+landing = cylinder(pos=vector(0, 0.5, 0), axis=vector(0, 0.5, 0), radius=15, color=color.white)
+nose = cone(pos=vector(0, 4, 0), axis=vector(0, 1.5, 0), radius=0.5, color=color.orange)
+thruster = cone(pos=vector(0, -0.5, 0), axis=vector(0, 1.5, 0), radius=0.5, color=color.gray(0.4))
+
+rocket = compound([body, nose, thruster])
+
+scene.camera.follow(rocket)
+scene.range = 25
+scene.autoscale = False
+scene.width = 1850
+scene.height = 900
+
+hud = label(pixel_pos=True, pos=vector(20, scene.height - 20, 0),
+            align='left', height=18, box=False, color=color.black, opacity=0)
+
+
+g = vector(0, -9.81, 0) 
+mass = 100
+weight = mass * g 
+maxthrust = 2500
+fps = 200
+dt = 1 / fps
+l = 6
+r = 0.5 * l
+inertia = 1/12 * mass * l**2
+
+start_pitch = False
+start_yaw = False
+start_pitch_retro = False
+start_yaw_retro = False
+safe = "unkown"
+
+neg_start_pitch = False
+neg_start_yaw = False
+neg_start_pitch_retro = False
+neg_start_yaw_retro = False
+yaw_ready = False
+cycle_number = -1
+half_ticks = -1
+motor_pitch = 0
+motor_yaw = 0
+
+
+#initial variables
+velocity = vector(0, -300, 0)
+pitch_velocity = 0
+yaw_velocity = 0
+rocket.pos = vector(0, 30000, 0)
+yaw = radians(-120)
+pitch = radians(130)
+rocket.rotate(angle=yaw, axis=vector(1, 0, 0))
+rocket.rotate(angle=pitch, axis=vector(0, 0, -1))
+
+
+while True:
+    rate(fps)
+
+    if rocket.pos.y > 800:
+        proxy_ground.visible = True
+        real_ground.visible = False
+        proxy_ground.pos.y = rocket.pos.y - 800
+        scale_factor = 30000 / rocket.pos.y
+        proxy_ground.size = vector(800 * scale_factor, 1, 800 * scale_factor)
+    else:
+        proxy_ground.visible = False
+        real_ground.visible = True
+
+
+
+
+        #autopilot
+    decided_thrust = 0
+    if pitch > radians(0.05) and start_pitch == False and start_pitch_retro == False:
+        rotation_thrust = maxthrust * 0.5
+        alpha = (rotation_thrust * sin(radians(30)) * r) / inertia
+        time_half = sqrt(abs(pitch) / alpha )
+        half_ticks = round(time_half / dt)
+        start_pitch = True
+        cycle_number = 0
+    if start_pitch == True and cycle_number < half_ticks:
+        motor_pitch = -30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+        
+    if cycle_number == half_ticks and start_pitch == True:
+        start_pitch = False
+        cycle_number = 0
+        start_pitch_retro = True
+
+    if start_pitch_retro == True and cycle_number < half_ticks:
+        motor_pitch = 30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+
+    if cycle_number == half_ticks and start_pitch_retro == True:
+        start_pitch_retro = False
+        motor_pitch = 0 
+        
+        
+
+
+    if pitch < radians(-0.05) and neg_start_pitch == False and neg_start_pitch_retro == False:
+        rotation_thrust = maxthrust * 0.5
+        alpha = (rotation_thrust * sin(radians(30)) * r) / inertia
+        time_half = sqrt(abs(pitch) / alpha )
+        half_ticks = round(time_half / dt)
+        neg_start_pitch = True
+        cycle_number = 0
+    if neg_start_pitch == True and cycle_number < half_ticks:
+        motor_pitch = 30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+        
+    if cycle_number == half_ticks and neg_start_pitch == True:
+        neg_start_pitch = False
+        cycle_number = 0
+        neg_start_pitch_retro = True
+
+    if neg_start_pitch_retro == True and cycle_number < half_ticks:
+        motor_pitch = -30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+
+    if cycle_number == half_ticks and neg_start_pitch_retro == True:
+        neg_start_pitch_retro = False
+        motor_pitch = 0
+        
+
+    if abs(pitch) <= radians(0.05) and not (start_pitch or start_pitch_retro or neg_start_pitch or neg_start_pitch_retro):
+        yaw_ready = True
+
+
+
+    if yaw > radians(0.05) and start_yaw == False and start_yaw_retro == False and yaw_ready == True:
+        rotation_thrust = maxthrust * 0.5
+        alpha = (rotation_thrust * sin(radians(30)) * r) / inertia
+        time_half = sqrt(abs(yaw) / alpha )
+        half_ticks = round(time_half / dt)
+        start_yaw = True
+        cycle_number = 0
+    if start_yaw == True and cycle_number < half_ticks:
+        motor_yaw = -30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+        
+    if cycle_number == half_ticks and start_yaw == True:
+        start_yaw = False
+        cycle_number = 0
+        start_yaw_retro = True
+
+    if start_yaw_retro == True and cycle_number < half_ticks:
+        motor_yaw = 30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+
+    if cycle_number == half_ticks and start_yaw_retro == True:
+        start_yaw_retro = False
+        motor_yaw = 0 
+
+
+    if yaw < radians(-0.05) and neg_start_yaw == False and neg_start_yaw_retro == False and yaw_ready == True:
+        rotation_thrust = maxthrust * 0.5
+        alpha = (rotation_thrust * sin(radians(30)) * r) / inertia
+        time_half = sqrt(abs(yaw) / alpha )
+        half_ticks = round(time_half / dt)
+        neg_start_yaw = True
+        cycle_number = 0
+    if neg_start_yaw == True and cycle_number < half_ticks:
+        motor_yaw = 30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+        
+    if cycle_number == half_ticks and neg_start_yaw == True:
+        neg_start_yaw = False
+        cycle_number = 0
+        neg_start_yaw_retro = True
+
+    if neg_start_yaw_retro == True and cycle_number < half_ticks:
+        motor_yaw = -30
+        decided_thrust = maxthrust * 0.5
+        cycle_number = cycle_number + 1
+
+    if cycle_number == half_ticks and neg_start_yaw_retro == True:
+        neg_start_yaw_retro = False
+        motor_yaw = 0
+       
+    #burn
+    if abs(yaw) < 0.05 and abs(pitch) < 0.05:
+        suicide_distance = (velocity.y**2/(2*((maxthrust*0.97)-(mass*-g.y))/mass))
+        if (rocket.pos.y- 3.25) <= (suicide_distance + abs(velocity.y) * dt) and (rocket.pos.y- 3) > 0.1:
+            decided_thrust = maxthrust
+
+        
+
+
+    #physics
+    #Forces
+    total_pitch = pitch - radians(motor_pitch)
+    total_yaw = yaw - radians(motor_yaw)
+
+    thrust_x= decided_thrust * sin(total_pitch) * cos(total_yaw)
+    thrust_y= decided_thrust * cos(total_pitch) * cos(total_yaw)
+    thrust_z= decided_thrust * sin(total_yaw)
+    thrust = vector(thrust_x, thrust_y, thrust_z)
+    resultantforce = thrust + weight 
+    acceleration = resultantforce / mass
+    Changepos = velocity * dt + 0.5 * acceleration * dt**2
+    velocity = velocity + acceleration * dt
+    rocket.pos = rocket.pos + Changepos
+    #Moments
+    moment_pitch = sin(radians(motor_pitch)) * decided_thrust * r
+    moment_yaw = sin(radians(motor_yaw)) * decided_thrust * r
+    pitch_acceleration = moment_pitch / inertia
+    yaw_acceleration = moment_yaw / inertia
+    angle_pitch = pitch_velocity * dt + 1/2 * pitch_acceleration * dt**2
+    angle_yaw = yaw_velocity * dt + 1/2 * yaw_acceleration * dt**2
+    pitch_velocity = pitch_velocity + pitch_acceleration * dt
+    yaw_velocity = yaw_velocity + yaw_acceleration * dt
+    rocket.rotate(angle=angle_pitch, axis=vector(0, 0, -1))
+    rocket.rotate(angle=angle_yaw, axis=vector(1, 0, 0))
+    yaw = yaw + angle_yaw
+    pitch = pitch + angle_pitch
+    pitch = (pitch + pi) % (2 * pi) - pi
+    yaw = (yaw + pi) % (2 * pi) - pi
+
+    
+    if rocket.pos.y <= 3.25:
+        print(velocity.y)
+        if abs(velocity.y) < 3:
+            print("safe")
+            safe = "safe"
+
+        else:
+            print("crash")
+            safe = "crash"
+        
+    hud.text = (f"Altura: {rocket.pos.y - 3.25:.1f} m\n"
+                f"Vel. vertical: {velocity.y:.1f} m/s\n"
+                f"Vel. horizontal: {sqrt(velocity.x**2 + velocity.z**2):.1f} m/s\n"
+                f"Pitch: {degrees(pitch):.1f}°   Yaw: {degrees(yaw):.1f}°\n"
+                f"Motor: {decided_thrust / maxthrust * 100:.0f}%\n"
+                f"Security: {safe}")
+
+    if rocket.pos.y <= 3.25:
+        rocket.pos.y = 3.25
+        Changepos = 0
+        break
+
+    
+
+    
+
+    
+
